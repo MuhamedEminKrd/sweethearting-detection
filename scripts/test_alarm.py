@@ -1,8 +1,11 @@
+import os
 import cv2
 import sys
 import numpy as np
 import time
 from ultralytics import YOLO
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def calculate_angle(a, b, c):
     ba = np.array(a) - np.array(b)
@@ -57,10 +60,11 @@ def select_polygon(frame, title, instruction):
     return np.array(points, np.int32)
 
 def main():
-    video_path = "data/deneme.mp4"
-    print("[BILGI] İskelet modeli yükleniyor (weights/yolov8n-pose.pt)...")
+    video_path = os.path.join(ROOT_DIR, "data", "deneme.mp4")
+    pose_model_path = os.path.join(ROOT_DIR, "weights", "yolov8n-pose.pt")
+    print(f"[BILGI] İskelet modeli yükleniyor ({pose_model_path})...")
     try:
-        model = YOLO("weights/yolov8n-pose.pt")
+        model = YOLO(pose_model_path)
     except Exception as e:
         print(f"[HATA] Model yüklenemedi: {e}")
         sys.exit(1)
@@ -99,7 +103,8 @@ def main():
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     fps = int(cap.get(cv2.CAP_PROP_FPS)) or 25
-    out = cv2.VideoWriter('alarm_test_output.mp4', cv2.VideoWriter_fourcc(*'mp4v'), fps, (w, h))
+    output_video_path = os.path.join(ROOT_DIR, "data", "alarm_test_output.mp4")
+    out = cv2.VideoWriter(output_video_path, cv2.VideoWriter_fourcc(*'mp4v'), fps, (w, h))
 
     show_ui = len(sys.argv) == 1
     if show_ui:

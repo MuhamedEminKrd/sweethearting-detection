@@ -1,7 +1,13 @@
+import os
 import sys
 import cv2
 import yaml
 import numpy as np
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+
 from config import settings, CONFIG_PATH
 
 def save_zones(zones):
@@ -38,8 +44,10 @@ def get_frame():
             print(f"[BILGI] Kamera aciliyor (Index: {settings['source']['camera_index']})...")
             cap = cv2.VideoCapture(settings["source"]["camera_index"])
         else:
-            print(f"[BILGI] Config videosu aciliyor: {settings['source']['video_path']}...")
-            cap = cv2.VideoCapture(settings["source"]["video_path"])
+            video_rel = settings["source"]["video_path"]
+            video_full = video_rel if os.path.isabs(video_rel) else os.path.join(ROOT_DIR, video_rel)
+            print(f"[BILGI] Config videosu aciliyor: {video_full}...")
+            cap = cv2.VideoCapture(video_full)
         
     if not cap.isOpened():
         print("[HATA] Kamera veya video acilamadi! Lutfen yolu kontrol edin.")

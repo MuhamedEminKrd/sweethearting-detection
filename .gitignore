@@ -3,6 +3,7 @@
 # ==========================================
 proje_baglam_ve_gecmis*
 md/
+docs/
 *.pdf
 *.pptx
 *.docx

@@ -105,6 +105,10 @@ tehlike_tespit/
 ├── core/                       # Çekirdek Algoritmalar
 │   ├── detector.py             # Özel el tespit modeli & ByteTrack entegrasyonu
 │   └── rules.py                # Poligon ROI & şüpheli hareket kural motoru
+├── scripts/                    # Yardımcı Araç ve Eğitim Betikleri
+│   ├── setup_zones.py          # İnteraktif poligon bölge çizim aracı
+│   ├── test_alarm.py           # Bağımsız iskelet ve kural test betiği
+│   └── train.py                # YOLOv8 el modeli eğitim betiği (RTX 4050 optimize)
 ├── services/                   # Servis Katmanı
 │   ├── alarm.py                # Alarm debounce, cooldown & tetikleme yönetimi
 │   └── database.py             # SQLite olay günlüğü & kanıt kayıt servisi
@@ -118,10 +122,6 @@ tehlike_tespit/
 ├── config.py                   # Ayar yükleyici
 ├── config.yaml                 # Sistem eşik değerleri, modeller ve zon koordinatları
 ├── main.py                     # Ana gerçek zamanlı analiz döngüsü
-├── setup_zones.py              # İnteraktif poligon bölge çizim aracı
-├── test_alarm.py               # Bağımsız iskelet ve kural test betiği
-├── train.py                    # YOLOv8 el modeli eğitim betiği (RTX 4050 optimize)
-├── video_watcher.py            # Arka plan toplu video izleme ve işleme servisi
 └── requirements.txt            # Python bağımlılıkları
 ```
 
@@ -158,7 +158,7 @@ tehlike_tespit/
    ```
 
 4. **Model Ağırlıklarını Temin Edin:**
-   - Standart pose ağırlığı olan `yolov8n-pose.pt` veya `yolov8x-pose.pt` dosyasını proje kök dizinine yerleştirin (Ultralytics ilk çalıştırmada otomatik indirebilir).
+   - Standart pose ağırlığı olan `yolov8n-pose.pt` veya `yolo26x-pose.pt` dosyasını `weights/` klasörüne yerleştirin (Ultralytics ilk çalıştırmada otomatik indirebilir).
    - Özel eğitilmiş el modelinizi `runs/el_modelim_v1-7/weights/best.pt` konumuna ekleyin.
 
 ---
@@ -168,7 +168,7 @@ tehlike_tespit/
 ### 1. Bölgeleri Tanımlama (İnteraktif Bölge Seçimi):
 Kamera açısından kasa, tezgâh ve cep/tehlike poligonlarını interaktif olarak belirlemek için:
 ```bash
-python setup_zones.py data/ornek_kasa_kaydi.mp4
+python scripts/setup_zones.py data/ornek_kasa_kaydi.mp4
 ```
 - Ekranda farenin sol tuşuyla poligon köşelerine tıklayın.
 - Bölgeyi tamamlamak için `ENTER` tuşuna basın. Koordinatlar otomatik olarak `config.yaml` dosyasına kaydedilir.
@@ -179,15 +179,9 @@ python setup_zones.py data/ornek_kasa_kaydi.mp4
 python main.py
 
 # Doğrudan bir video dosyası vererek çalıştırmak için:
-python main.py test_videolari/kasiyer_test.mp4
+python main.py data/ornek_kasa_kaydi.mp4
 ```
 *Çıkış yapmak için klavyeden `q` tuşuna basın.*
-
-### 3. Otomatik Video Klasör İzleyicisi (Batch Processing):
-Gelen güvenlik kamerası kayıtlarını `data/input_videos` klasöründen sırayla alıp işleyen ve sonuçları kaydeden servis için:
-```bash
-python video_watcher.py
-```
 
 ---
 
@@ -204,7 +198,7 @@ source:
 model:
   hand_path: runs/el_modelim_v1-7/weights/best.pt
   hand_threshold: 0.35
-  pose_path: yolov8x-pose.pt
+  pose_path: weights/yolo26x-pose.pt
 
 pose:
   proximity_ratio_threshold: 0.35 # Omuz genişliğine göre tehlikeli cep mesafesi oranı

@@ -3,15 +3,17 @@ from ultralytics import YOLO
 # pyrefly: ignore [missing-import]
 import torch
 import os
+import sys
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+
 from utils.logger import logger
 
-# Ultralytics, 'project' GORELI bir yol verilirse onu global settings.json'daki
-# 'runs_dir' (kullanici genelinde, tum projeler icin ortak bir ayar) ile
-# birlestiriyor - bu yuzden ciktimiz kendi proje klasorumuze degil
-# C:\Users\<kullanici>\runs\ altina gidiyordu. Mutlak yol vererek bu genel
-# ayari devre disi birakiyoruz, cikti kesin olarak bu proje klasorunun
-# icinde kalir.
-RUNS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runs")
+# Mutlak yol vererek Ultralytics'in global runs_dir ayarini devre disi birakiyoruz.
+RUNS_DIR = os.path.join(ROOT_DIR, "runs")
+DATA_YAML = os.path.join(ROOT_DIR, "datasets", "data.yaml")
 
 def main():
     if not torch.cuda.is_available():
@@ -26,7 +28,7 @@ def main():
     try:
         # datasets/ altindaki aktif el tespiti veri setiyle egitim yapilir.
         model.train(
-            data="datasets/data.yaml",
+            data=DATA_YAML,
             epochs=50,
             imgsz=640,
             batch=8,          # 6GB VRAM (RTX 4050) icin guvenli batch boyutu
