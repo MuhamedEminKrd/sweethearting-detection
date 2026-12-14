@@ -45,6 +45,7 @@ def main():
         logger.critical(f"Moduller yuklenirken hata: {e}")
         sys.exit(1)
 
+    os.makedirs("data/snapshots", exist_ok=True)
     logger.info("Sistem hazir! Cikis icin 'q' tusuna basin.")
 
     last_alarm_time = 0.0
@@ -77,11 +78,8 @@ def main():
                 mesafe_orani = alarm["mesafe_orani"]
 
                 timestamp = time.strftime("%Y%m%d_%H%M%S")
-                snapshot_dir = "data/snapshots"
-                if not os.path.exists(snapshot_dir):
-                    os.makedirs(snapshot_dir)
                 snapshot_filename = f"{timestamp}_ihlal_{alarm['taraf']}.jpg"
-                snapshot_path = os.path.join(snapshot_dir, snapshot_filename)
+                snapshot_path = os.path.join("data/snapshots", snapshot_filename)
                 cv2.imwrite(snapshot_path, frame)
 
                 db.log_event(camera_name, "bolge_ihlali", "KRITIK", mesafe_orani, snapshot_path, alarm["taraf"])

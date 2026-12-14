@@ -66,14 +66,14 @@ class Overlay:
 
         return frame
 
-    def draw_status_bar(self, frame, rule_engine, show_alarm=False):
+    def draw_status_bar(self, frame, rule_engine=None, show_alarm=False):
         """Ekranin en altina durum cubugu cizer."""
         height, width, _ = frame.shape
         cv2.rectangle(frame, (0, height - 30), (width, height), (0, 0, 0), -1)
 
         # Orta Kisim: ALARM veya Saat
         if show_alarm:
-            cv2.putText(frame, "ALARM: HIRSIZLIK SUPHESI - BÖLGE İHLALİ!",
+            cv2.putText(frame, "ALARM: HIRSIZLIK SUPHESI - BOLGE IHLALI!",
                         (width // 2 - 210, height - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, self.colors["KRITIK"], 2)
         else:
             current_time = time.strftime("%H:%M:%S")

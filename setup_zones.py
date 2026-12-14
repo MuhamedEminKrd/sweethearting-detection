@@ -1,11 +1,10 @@
+import sys
 import cv2
 import yaml
-import os
 import numpy as np
 from config import settings, CONFIG_PATH
 
 def save_zones(zones):
-    import sys
     with open(CONFIG_PATH, "r", encoding="utf-8") as f:
         config_data = yaml.safe_load(f)
     
@@ -29,7 +28,6 @@ def save_zones(zones):
     print("\n[BASARILI] Bolgeler config.yaml dosyasina kaydedildi.")
 
 def get_frame():
-    import sys
     if len(sys.argv) > 1:
         video_arg = sys.argv[1]
         print(f"[BILGI] Komut satirindan girilen video aciliyor: {video_arg}")
@@ -54,14 +52,12 @@ def get_frame():
         return None
     return frame
 
-# Fare olaylarini yakalamak icin global degiskenler
+# Fare olaylarini yakalamak icin global degisken
 current_polygon = []
-drawing = False
 
 def mouse_callback(event, x, y, flags, param):
-    global current_polygon, drawing
+    global current_polygon
     if event == cv2.EVENT_LBUTTONDOWN:
-        drawing = True
         current_polygon.append([x, y])
     elif event == cv2.EVENT_RBUTTONDOWN:
         if len(current_polygon) > 0:
@@ -88,7 +84,7 @@ def main():
         while True:
             temp_frame = frame.copy()
             cv2.putText(temp_frame, instruction, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
-            cv2.putText(temp_frame, "Sol Tik: Nokta ekle | Sag Tik: Geri al | ENTER: Tamamla", (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+            cv2.putText(temp_frame, "Sol Tik: Nokta ekle | Sag Tik: Geri al | ENTER: Tamamla | ESC/q: Iptal", (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
             
             # Cizili onceki bolgeleri goster
             if "etkilesim" in zones and len(zones["etkilesim"]) > 2:
@@ -115,6 +111,10 @@ def main():
                     break
                 else:
                     print("Lutfen gecerli bir poligon icin en az 3 nokta secin!")
+            elif key in (27, ord("q")): # ESC veya q ile iptal
+                print("[BILGI] Bolge cizimi kullanici tarafindan iptal edildi.")
+                cv2.destroyAllWindows()
+                return
                     
     cv2.destroyAllWindows()
     save_zones(zones)

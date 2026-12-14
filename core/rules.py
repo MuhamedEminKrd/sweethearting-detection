@@ -25,20 +25,14 @@ class TheftRuleEngine:
                 if zone_name != "etkilesim": # Etkilesim sart degil ama kasa ve tehlike sart
                     logger.warning(f"Bolge eksik: {zone_name}. setup_zones.py ile cizmeniz onerilir.")
 
-        # track_id bazli gecmis: { track_id: {"visited_etkilesim": bool, "visited_kasa": bool, "alarm_triggered": bool, "last_seen": float} }
+        # Zamanlama esikleri (config.yaml'dan okunur, yoksa varsayilan kullanilir)
+        rules_cfg = settings.get("rules", {})
+        self.disappear_seconds = rules_cfg.get("disappear_seconds", 0.9)
+        self.recent_visit_seconds = rules_cfg.get("recent_visit_seconds", 15.0)
+        self.track_ttl_seconds = rules_cfg.get("track_ttl_seconds", 5.0)
+
+        # track_id bazli gecmis
         self.track_history = {}
-        
-        # Artik klavyeden kasa acma simülasyonu yok ama overlay.py patlamasin diye mock ozellikler
-        self.kasa_acik = False
-
-    def kasa_ac(self):
-        pass # Artik kullanilmiyor
-
-    def kasa_kapat(self):
-        pass # Artik kullanilmiyor
-        
-    def cooldown_remaining(self):
-        return 0.0 # Artik kullanilmiyor
 
     def _get_zone(self, center_x, center_y):
         """Merkez noktasinin hangi poligona dustugunu bulur."""
@@ -66,17 +60,12 @@ class TheftRuleEngine:
         """
         alarms = []
         current_time = time.time()
-        
-        # aktif track_id'leri topla
-        active_track_ids = set()
 
         for det in hand_detections:
             track_id = det["track_id"]
             if track_id == -1:
                 continue # Henuz ID atanmamis
-                
-            active_track_ids.add(track_id)
-            
+
             x1, y1, x2, y2 = det["bbox"]
             cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
             
@@ -108,28 +97,33 @@ class TheftRuleEngine:
         for t_id, history in list(self.track_history.items()):
             time_since_last_seen = current_time - history["last_seen"]
             
-            # Ziyaretlerin ustunden cok zaman gectiyse (ornek: 15 saniye), bunlari "eski" say.
-            # Yani kasiyer 15 saniye once kasaya dokunup simdi elini cebine atiyorsa bu hirsizlik degildir.
-            visited_etkilesim_recently = (current_time - history["time_etkilesim"]) < 15.0 and history["time_etkilesim"] > 0
-            visited_kasa_recently = (current_time - history["time_kasa"]) < 15.0 and history["time_kasa"] > 0
-            
-            # Eger el 0.9 saniyeden fazladir kayipsa ve en son Tehlike bolgesindeyse
-            if time_since_last_seen >= 0.9 and not history["alarm_triggered"]:
+            # Ziyaretlerin ustunden cok zaman gectiyse bunlari "eski" say
+            visited_etkilesim_recently = (
+                history["time_etkilesim"] > 0
+                and (current_time - history["time_etkilesim"]) < self.recent_visit_seconds
+            )
+            visited_kasa_recently = (
+                history["time_kasa"] > 0
+                and (current_time - history["time_kasa"]) < self.recent_visit_seconds
+            )
+
+            # Eger el belirlenen sureden fazladir kayipsa ve en son Tehlike bolgesindeyse
+            if time_since_last_seen >= self.disappear_seconds and not history["alarm_triggered"]:
                 if history["last_zone"] == "tehlike":
                     # SENARYO 1: Musteriden alip cebe atma (Etkilesim -> Tehlike -> Kaybolma)
                     if visited_etkilesim_recently and not visited_kasa_recently:
                         logger.warning(f"[R-01] ALARM: El-{t_id} kasaya ugramadan cebe gitti ve KAYBOLDU (>{time_since_last_seen:.1f}s)!")
                         alarms.append({"taraf": f"El-{t_id}", "mesafe_orani": 1.0})
                         history["alarm_triggered"] = True
-                        
+
                     # SENARYO 2: Kasadan para alip cebe atma (Kasa -> Tehlike -> Kaybolma)
                     elif visited_kasa_recently:
                         logger.warning(f"[R-02] ALARM: El-{t_id} kasadan cikip cebe/bele gitti ve KAYBOLDU (>{time_since_last_seen:.1f}s)!")
                         alarms.append({"taraf": f"El-{t_id}", "mesafe_orani": 1.0})
                         history["alarm_triggered"] = True
 
-            # Uzun sure gorunmeyen (orn: 5 saniye) track_id'leri temizle (Memory leak onleme)
-            if time_since_last_seen > 5.0:
+            # Uzun sure gorunmeyen track_id'leri temizle (Memory leak onleme)
+            if time_since_last_seen > self.track_ttl_seconds:
                 del self.track_history[t_id]
 
         return alarms

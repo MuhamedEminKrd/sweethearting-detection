@@ -1,9 +1,12 @@
 # ==========================================
-# 1. Özel / Bağlam & Analiz Belgeleri
+# 1. Özel / Bağlam, Sunum ve Rapor Belgeleri
 # ==========================================
 proje_baglam_ve_gecmis*
 md/
-*.md (o1ueeu)*
+*.pdf
+*.pptx
+*.docx
+~$*
 
 # ==========================================
 # 2. Model Ağırlıkları (Büyük Boyutlu Dosyalar)
@@ -23,13 +26,17 @@ runs/
 # ==========================================
 # 4. Yerel Veritabanı, Videolar ve Anlık Görüntüler
 # ==========================================
+*.mp4
+*.avi
+*.mov
+*.mkv
+assets/aci_ornek.jpg
+assets/bilek_kalca_ornek.jpg
+assets/kol_frame_60.jpg
+assets/kol_frame_120.jpg
 data/olaylar.db
 data/snapshots/*
 !data/snapshots/.gitkeep
-data/input_videos/*
-!data/input_videos/.gitkeep
-data/processed/*
-!data/processed/.gitkeep
 
 # ==========================================
 # 5. Python Sanal Ortamı ve Önbellekler

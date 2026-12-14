@@ -1,5 +1,5 @@
 source: {type: video, camera_index: 0, video_path: data/hirsiz.mp4}
-model: {hand_path: runs/el_modelim_v1-7/weights/best.pt, hand_threshold: 0.35, pose_path: yolo26x-pose.pt}
+model: {hand_path: runs/el_modelim_v1-7/weights/best.pt, hand_threshold: 0.35, pose_path: weights/yolo26x-pose.pt}
 classes: {el: KRITIK}
 pose: {proximity_ratio_threshold: 0.35, hand_match_radius_ratio: 0.25}
 rules: {cooldown_seconds: 3.0, debounce_seconds: 5.0}
@@ -7,24 +7,25 @@ performance: {target_fps: 15, min_fps: 5}
 database: {path: data/olaylar.db}
 zones:
   etkilesim:
-  - [381, 124]
-  - [386, 300]
-  - [390, 398]
-  - [525, 395]
-  - [490, 128]
-  - [382, 126]
+  - [376, 142]
+  - [497, 135]
+  - [531, 437]
+  - [398, 461]
+  - [376, 153]
   kasa:
-  - [488, 313]
-  - [504, 393]
-  - [566, 390]
-  - [548, 313]
-  - [497, 312]
+  - [488, 310]
+  - [557, 305]
+  - [574, 397]
+  - [500, 399]
+  - [487, 314]
   tehlike:
-  - [565, 387]
-  - [613, 391]
-  - [593, 299]
-  - [563, 128]
-  - [494, 131]
-  - [517, 302]
-  - [545, 306]
-  - [566, 381]
+  - [522, 307]
+  - [537, 444]
+  - [642, 432]
+  - [599, 140]
+  - [515, 143]
+  - [522, 301]
+  - [776, 70]
+  - [775, 147]
+  - [772, 262]
+  - [701, 365]

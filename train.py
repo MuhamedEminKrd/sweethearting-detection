@@ -24,26 +24,25 @@ def main():
     model = YOLO("yolov8s.pt")
 
     try:
-        # NOT: datasets/ eski bıçak/silah/ateş veri seti archive/datasets/'e taşındı.
-        # Yeni para_var/para_yok veri seti (Roboflow'dan indirilecek) buraya, datasets/ altına konmalı.
-        results = model.train(
+        # datasets/ altindaki aktif el tespiti veri setiyle egitim yapilir.
+        model.train(
             data="datasets/data.yaml",
             epochs=50,
             imgsz=640,
-            batch=8,          # 16'da AMP kontrolü sirasinda sessizce cakiliyordu (6GB VRAM yetersiz), 8'e dusuruldu.
-            device=0,         # RTX 4050
-            amp=False,        # AMP acikken 2. epoch'tan itibaren cls_loss patliyordu (NaN) - kapatildi
-            lr0=0.001,        # Varsayilan 0.01, bu kadar kucuk veri setinde (88 gorsel) patlamaya sebep oluyordu
-            cache=True,       # Sadece ~125 gorsel var, RAM'e sigar, disk I/O sıfıra düşer
-            workers=4,        # 4 paralel CPU ile veri hazırlama
-            optimizer="AdamW", # YOLOv8 için en stabil optimizer
+            batch=8,          # 6GB VRAM (RTX 4050) icin guvenli batch boyutu
+            device=0,
+            amp=False,        # Kucuk veri setlerinde NaN loss onlemek icin kapali
+            lr0=0.001,        # Stabil ogrenme orani
+            cache=True,
+            workers=4,
+            optimizer="AdamW",
             project=RUNS_DIR, # Mutlak yol - global runs_dir ayarini devre disi birakir
             name="el_modelim_v1",
-            patience=15,      # 15 epoch boyunca iyileşme olmazsa erken durdurur (zaman tasarrufu)
+            patience=15,      # 15 epoch boyunca iyilesme olmazsa erken durdurur
             verbose=True
         )
         logger.info("Eğitim tamamlandı!")
-        logger.info(f"En iyi model: {os.path.join(RUNS_DIR, 'detect', 'el_modelim_v1', 'weights', 'best.pt')}")
+        logger.info(f"En iyi model: {os.path.join(RUNS_DIR, 'el_modelim_v1', 'weights', 'best.pt')}")
 
     except torch.cuda.OutOfMemoryError:
         logger.error("[M-03] VRAM yetersiz! batch değerini 8'e düşür ve tekrar dene.")

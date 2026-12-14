@@ -15,14 +15,17 @@ def calculate_angle(a, b, c):
     cosine_angle = np.clip(cosine_angle, -1.0, 1.0)
     return np.degrees(np.arccos(cosine_angle))
 
-def point_in_poly(pt, poly):
+def point_in_poly_with_tolerance(pt, poly, tolerance=50.0):
     if len(poly) < 3:
         return False
-    return cv2.pointPolygonTest(poly, (float(pt[0]), float(pt[1])), False) >= 0
+    # measureDist=True returns distance from point to contour
+    # distance is positive if inside, 0 if on edge, negative if outside
+    dist = cv2.pointPolygonTest(poly, (float(pt[0]), float(pt[1])), True)
+    return dist >= -tolerance
 
-def select_polygon(frame):
+def select_polygon(frame, title, instruction):
     points = []
-    window_name = "Alan Secimi (Nokta Nokta) - Bitirmek icin ENTER"
+    window_name = f"{title} - Bitirmek icin ENTER"
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(window_name, 960, 720)
     
@@ -32,7 +35,7 @@ def select_polygon(frame):
     
     cv2.setMouseCallback(window_name, draw_polygon)
     
-    print("[BILGI] Kasa/Etkileşim bölgesini NOKTA NOKTA (farenin sol tuşuyla tıklayarak) seçin.")
+    print(f"[BILGI] {instruction}")
     print("[BILGI] Seçimi bitirmek için ENTER veya SPACE tuşuna basın.")
     
     while True:
@@ -42,7 +45,7 @@ def select_polygon(frame):
             for p in points:
                 cv2.circle(display, p, 5, (0, 0, 255), -1)
                 
-        cv2.putText(display, "Nokta Koymak Icin Tiklayin. Bitirmek Icin ENTER", (20, 30), 
+        cv2.putText(display, f"{title} | Nokta Koymak Icin Tiklayin. Bitirmek Icin ENTER", (20, 30), 
                     cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
         
         cv2.imshow(window_name, display)
@@ -54,10 +57,10 @@ def select_polygon(frame):
     return np.array(points, np.int32)
 
 def main():
-    video_path = "hirsiz.mp4"
-    print("[BILGI] İskelet modeli yükleniyor (yolov8n-pose.pt)...")
+    video_path = "data/deneme.mp4"
+    print("[BILGI] İskelet modeli yükleniyor (weights/yolov8n-pose.pt)...")
     try:
-        model = YOLO("yolov8n-pose.pt")
+        model = YOLO("weights/yolov8n-pose.pt")
     except Exception as e:
         print(f"[HATA] Model yüklenemedi: {e}")
         sys.exit(1)
@@ -67,24 +70,31 @@ def main():
         print(f"[HATA] Video açılamadı: {video_path}")
         sys.exit(1)
 
-    # 1. KULLANICIYA KASA BÖLGESİNİ POLİGON OLARAK SEÇTİR
+    # 1. KULLANICIYA KASA VE KASIYER BÖLGELERİNİ POLİGON OLARAK SEÇTİR
     ret, first_frame = cap.read()
     if not ret:
         print("[HATA] İlk kare okunamadı.")
         sys.exit(1)
         
-    KASA_ZONE_POLY = select_polygon(first_frame)
+    KASA_ZONE_POLY = select_polygon(first_frame, "1. KASA ALANI", "Kasa/Etkileşim bölgesini NOKTA NOKTA seçin.")
     if len(KASA_ZONE_POLY) < 3:
         print("[HATA] En az 3 nokta seçmelisiniz. Çıkılıyor.")
         sys.exit(1)
 
-    # Durum (State) Takibi
+    KASIYER_ZONE_POLY = select_polygon(first_frame, "2. KASIYER ALANI", "Sadece Kasiyerin (Çalışanın) durduğu bölgeyi NOKTA NOKTA seçin.")
+    if len(KASIYER_ZONE_POLY) < 3:
+        print("[HATA] En az 3 nokta seçmelisiniz. Çıkılıyor.")
+        sys.exit(1)
+
+    # Durum (State) Takibi - KESIN COZUM (Toleranslı Poligon)
     state = {
         "kasa_visited": False,
         "kasa_time": 0.0,
         "alarm_active": False,
-        "alarm_time": 0.0
+        "alarm_time": 0.0,
+        "suspect_frames_count": 0
     }
+
 
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -96,116 +106,124 @@ def main():
         cv2.namedWindow("Sweethearting Alarm Testi", cv2.WINDOW_NORMAL)
         cv2.resizeWindow("Sweethearting Alarm Testi", 960, 720)
 
-    frame_count = 0
-    print("[BILGI] Analiz başladı...")
+    print("[BILGI] Analiz başladı... (50 Piksel Toleranslı Kasa Alanı + Kasiyer Filtresi + Sadece Sol Kol)")
 
     while True:
         success, frame = cap.read()
         if not success:
             break
         
-        frame_count += 1
         current_time = time.time()
-        
         results = model(frame, conf=0.3, verbose=False)
-        
-        # Kasa Bölgesini Çiz (Poligon olarak)
-        cv2.polylines(frame, [KASA_ZONE_POLY], isClosed=True, color=(255, 0, 0), thickness=2)
-        
-        # Yarı saydam iç dolgu
-        overlay = frame.copy()
-        cv2.fillPoly(overlay, [KASA_ZONE_POLY], (255, 0, 0))
-        cv2.addWeighted(overlay, 0.2, frame, 0.8, 0, frame)
-        
-        # Poly'nin merkezini bulup yazı yazdırmak için
-        M = cv2.moments(KASA_ZONE_POLY)
-        if M["m00"] != 0:
-            cX = int(M["m10"] / M["m00"])
-            cY = int(M["m01"] / M["m00"])
-            cv2.putText(frame, "KASA/ETKILESIM", (cX - 50, cY), 
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
 
+        # Alarm kapanma süresi (4 saniye)
         if state["alarm_active"] and current_time - state["alarm_time"] > 4.0:
             state["alarm_active"] = False
 
-        if state["kasa_visited"] and current_time - state["kasa_time"] > 8.0:
+        # Kasada bekleme zaman aşımı (5 saniye içinde cebe gitmezse sıfırla)
+        if state["kasa_visited"] and current_time - state["kasa_time"] > 5.0:
             state["kasa_visited"] = False
 
+        # Kasa Bölgesini Çiz (Kırmızı)
+        cv2.polylines(frame, [KASA_ZONE_POLY], isClosed=True, color=(0, 0, 255), thickness=2)
+        overlay = frame.copy()
+        cv2.fillPoly(overlay, [KASA_ZONE_POLY], (0, 0, 255))
+        cv2.addWeighted(overlay, 0.2, frame, 0.8, 0, frame)
+        M_kasa = cv2.moments(KASA_ZONE_POLY)
+        if M_kasa["m00"] != 0:
+            cX = int(M_kasa["m10"] / M_kasa["m00"])
+            cY = int(M_kasa["m01"] / M_kasa["m00"])
+            cv2.putText(frame, "KASA ALANI", (cX - 50, cY), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+
+        # Kasiyer Bölgesini Çiz (Mavi)
+        cv2.polylines(frame, [KASIYER_ZONE_POLY], isClosed=True, color=(255, 0, 0), thickness=2)
+        overlay2 = frame.copy()
+        cv2.fillPoly(overlay2, [KASIYER_ZONE_POLY], (255, 0, 0))
+        cv2.addWeighted(overlay2, 0.1, frame, 0.9, 0, frame)
+        M_kasiyer = cv2.moments(KASIYER_ZONE_POLY)
+        if M_kasiyer["m00"] != 0:
+            cX2 = int(M_kasiyer["m10"] / M_kasiyer["m00"])
+            cY2 = int(M_kasiyer["m01"] / M_kasiyer["m00"])
+            cv2.putText(frame, "KASIYER ALANI", (cX2 - 60, cY2), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+
         debug_text = []
+        is_cashier_found = False
 
         if results and len(results[0].keypoints) > 0:
-            kpts = results[0].keypoints.data[0].cpu().numpy()
-            
-            # SOL KOL KONTROLÜ
-            if kpts[5][2] > 0.3 and kpts[7][2] > 0.3 and kpts[9][2] > 0.3:
-                p_sh = (int(kpts[5][0]), int(kpts[5][1]))
-                p_el = (int(kpts[7][0]), int(kpts[7][1]))
-                p_wr = (int(kpts[9][0]), int(kpts[9][1]))
+            # Ekrandaki tüm kişileri (iskeletleri) dön
+            for kpts_group in results[0].keypoints.data:
+                kpts = kpts_group.cpu().numpy()
                 
-                cv2.line(frame, p_sh, p_el, (0, 255, 255), 3)
-                cv2.line(frame, p_el, p_wr, (0, 255, 255), 3)
-                cv2.circle(frame, p_sh, 6, (0, 200, 255), -1)
-                cv2.circle(frame, p_el, 6, (0, 255, 255), -1)
-                cv2.circle(frame, p_wr, 6, (0, 255, 0), -1)
-                
-                angle = calculate_angle(p_sh, p_el, p_wr)
-                cv2.putText(frame, f"{int(angle)} deg", (p_el[0] + 15, p_el[1]), 
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+                # SADECE SOL KOL KONTROLÜ (5: Omuz, 7: Dirsek, 9: Bilek)
+                if kpts[5][2] > 0.5 and kpts[7][2] > 0.5 and kpts[9][2] > 0.5:
+                    p_sh = (int(kpts[5][0]), int(kpts[5][1]))
+                    
+                    # 1. KİŞİ FİLTRELEME: Omuz, Kasiyer Alanında mı? (20 piksel toleransla)
+                    if not point_in_poly_with_tolerance(p_sh, KASIYER_ZONE_POLY, tolerance=20.0):
+                        continue # Bu kişi kasiyer alanında değil, müşteridir. Atla!
+                    
+                    is_cashier_found = True
+                    p_el = (int(kpts[7][0]), int(kpts[7][1]))
+                    p_wr = (int(kpts[9][0]), int(kpts[9][1]))
 
-                if point_in_poly(p_wr, KASA_ZONE_POLY):
-                    state["kasa_visited"] = True
-                    state["kasa_time"] = current_time
 
-                is_wrist_down = p_wr[1] > (p_sh[1] + 30) # Bilek omuzdan biraz aşağıda
-                is_wrist_close_to_body = abs(p_wr[0] - p_sh[0]) < 200
-                is_arm_bent = angle < 110.0 # Biraz tolerans tanındı
+                    # Kolu çiz
+                    cv2.line(frame, p_sh, p_el, (0, 255, 255), 3)
+                    cv2.line(frame, p_el, p_wr, (0, 255, 255), 3)
+                    cv2.circle(frame, p_sh, 6, (0, 200, 255), -1)
+                    cv2.circle(frame, p_el, 6, (0, 255, 255), -1)
+                    cv2.circle(frame, p_wr, 6, (0, 255, 0), -1)
+                    
+                    angle = calculate_angle(p_sh, p_el, p_wr)
+                    cv2.putText(frame, f"Aci: {int(angle)} deg", (p_el[0] + 15, p_el[1]), 
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
 
-                debug_text.append(f"Aci < 110: {is_arm_bent} ({int(angle)})")
-                debug_text.append(f"Bilek Asagida: {is_wrist_down}")
-                debug_text.append(f"Bilek Vucuda Yakin: {is_wrist_close_to_body}")
+                    # KİNEMATİK DURUM 1: Kasaya Girdi Mi? (50 Piksel Esneklik İle!)
+                    is_wrist_at_kasa = point_in_poly_with_tolerance(p_wr, KASA_ZONE_POLY, tolerance=50.0)
+                    if is_wrist_at_kasa:
+                        state["kasa_visited"] = True
+                        state["kasa_time"] = current_time
 
-                if state["kasa_visited"] and not state["alarm_active"]:
-                    if is_wrist_down and is_wrist_close_to_body and is_arm_bent:
-                        state["alarm_active"] = True
-                        state["alarm_time"] = current_time
-                        state["kasa_visited"] = False 
+                    # KİNEMATİK DURUM 2: Kasa Ziyareti sonrası kol bükülüp cebe indi mi?
+                    is_wrist_down = p_wr[1] > (p_sh[1] + 30) # Bilek omuzdan aşağıda
+                    is_arm_bent = angle < 86.0 # Dirsek büküldü (Kullanıcının belirlediği açı)
+                    
+                    # YENİ KURAL (Kullanıcı Önerisi): Omuz ile Bilek arasındaki mesafe.
+                    # Kasaya uzanan el omuzdan uzaklaşır, cebe giden el omuza (vücuda) yakın kalır.
+                    wrist_shoulder_dist = int(np.linalg.norm(np.array(p_sh) - np.array(p_wr)))
+                    is_hand_close_to_body = wrist_shoulder_dist < 90 # Elin vücuda yakınlık sınırı (Gerekirse ayarlanabilir)
 
-            # SAĞ KOL KONTROLÜ (Ekstra güvenlik için iki kolu da takip edelim)
-            if kpts[6][2] > 0.3 and kpts[8][2] > 0.3 and kpts[10][2] > 0.3:
-                p_sh_r = (int(kpts[6][0]), int(kpts[6][1]))
-                p_el_r = (int(kpts[8][0]), int(kpts[8][1]))
-                p_wr_r = (int(kpts[10][0]), int(kpts[10][1]))
-                
-                cv2.line(frame, p_sh_r, p_el_r, (0, 140, 255), 3)
-                cv2.line(frame, p_el_r, p_wr_r, (0, 140, 255), 3)
-                cv2.circle(frame, p_sh_r, 6, (0, 140, 255), -1)
-                cv2.circle(frame, p_el_r, 6, (0, 140, 255), -1)
-                cv2.circle(frame, p_wr_r, 6, (0, 0, 255), -1)
-                
-                angle_r = calculate_angle(p_sh_r, p_el_r, p_wr_r)
-                cv2.putText(frame, f"{int(angle_r)} deg", (p_el_r[0] - 80, p_el_r[1]), 
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 140, 255), 2)
+                    debug_text.append(f"Kasaya Uzandi Mi: {state['kasa_visited']}")
+                    debug_text.append(f"Aci < 86.0: {is_arm_bent} ({int(angle)})")
+                    debug_text.append(f"Bilek Asagida: {is_wrist_down}")
+                    debug_text.append(f"Omuz-Bilek Mesafesi: {wrist_shoulder_dist} (< 90: {is_hand_close_to_body})")
 
-                if point_in_poly(p_wr_r, KASA_ZONE_POLY):
-                    state["kasa_visited"] = True
-                    state["kasa_time"] = current_time
+                    if state["kasa_visited"] and not state["alarm_active"]:
+                        # Cebe atma kuralı: Bilek aşağıda + Kol bükülü + El vücuda yakın
+                        if is_wrist_down and is_arm_bent and is_hand_close_to_body:
+                            state["suspect_frames_count"] += 1
+                            if state["suspect_frames_count"] >= 5: # En az 5 kare sürmeli
+                                state["alarm_active"] = True
+                                state["alarm_time"] = current_time
+                                state["kasa_visited"] = False # Olay gerçekleşti, sıfırla
+                                state["suspect_frames_count"] = 0
+                        else:
+                            state["suspect_frames_count"] = 0
+                            
+                    # Kasiyeri bulduğumuz için diğer kişileri aramaya gerek yok
+                    break
 
-                is_wrist_down_r = p_wr_r[1] > (p_sh_r[1] + 30) 
-                is_wrist_close_to_body_r = abs(p_wr_r[0] - p_sh_r[0]) < 200
-                is_arm_bent_r = angle_r < 110.0
+        if not is_cashier_found:
+             debug_text.append("Kasiyer Alaninda Kimse Yok!")
 
-                if state["kasa_visited"] and not state["alarm_active"]:
-                    if is_wrist_down_r and is_wrist_close_to_body_r and is_arm_bent_r:
-                        state["alarm_active"] = True
-                        state["alarm_time"] = current_time
-                        state["kasa_visited"] = False 
 
         # Ekrana Debug Bilgilerini Yazdır
-        y_offset = 60
+        y_offset = 70
         for text in debug_text:
             cv2.putText(frame, text, (20, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 0), 2)
             y_offset += 25
 
+        # Durum Başlığı
         status_text = "DURUM: KASAYA UZANILDI -> CEBE GITMESI BEKLENIYOR" if state["kasa_visited"] else "DURUM: BEKLENIYOR"
         color = (0, 165, 255) if state["kasa_visited"] else (0, 255, 0)
         cv2.putText(frame, status_text, (20, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
